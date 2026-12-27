@@ -99,6 +99,53 @@ def test_semantic_match_succeeds(client: TestClient) -> None:
     assert body["skill_overlap_score"] is None
 
 
+def _match(client: TestClient, resume: str, job: str, matcher: str = "semantic") -> dict:
+    response = client.post(
+        "/api/v1/match",
+        json={"resume_text": resume, "job_description": job, "matcher": matcher},
+    )
+    assert response.status_code == 200
+    return response.json()
+
+
+def test_semantic_match_reports_skills_named_in_both_texts(client: TestClient) -> None:
+    """Regression: semantic results always came back with empty skill lists."""
+    body = _match(
+        client,
+        "Applied AI engineer shipping Python services. Docker and Git daily.",
+        "Python services role. Git, Docker and Linux are expected.",
+    )
+    assert set(body["matched_skills"]) == {"python", "docker", "git"}
+    assert body["missing_skills"] == ["linux"]
+
+
+def test_semantic_skill_lists_do_not_change_the_score(client: TestClient) -> None:
+    resume = "Python engineer using Docker and Git."
+    job = "Python role with Docker and Kubernetes."
+    direct = SemanticMatcher(encoder=_FixedEncoder()).match(resume, job)
+    body = _match(client, resume, job)
+    assert body["overall_score"] == pytest.approx(direct.overall_score)
+    assert body["semantic_score"] == pytest.approx(direct.semantic_similarity)
+    assert body["skill_overlap_score"] is None
+
+
+def test_semantic_match_does_not_count_a_negated_skill(client: TestClient) -> None:
+    body = _match(
+        client,
+        "Python developer. I have never used Docker.",
+        "Python role with Docker.",
+    )
+    assert body["matched_skills"] == ["python"]
+    assert body["missing_skills"] == ["docker"]
+    assert "docker" in body["weak_or_negated_skills"]
+
+
+def test_semantic_match_with_no_catalog_skills_in_job(client: TestClient) -> None:
+    body = _match(client, "Python developer.", "We need a friendly office manager.")
+    assert body["matched_skills"] == []
+    assert body["missing_skills"] == []
+
+
 def test_lexical_match_succeeds(client: TestClient) -> None:
     response = client.post(
         "/api/v1/match",

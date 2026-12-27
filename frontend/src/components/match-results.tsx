@@ -8,6 +8,7 @@ import {
 } from "@/components/ui/card";
 import { Separator } from "@/components/ui/separator";
 import type { MatchResponse } from "@/lib/api";
+import { matchedSkillsEmptyText, missingSkillsEmptyText } from "@/lib/skill-lists";
 import { cn } from "@/lib/utils";
 
 type MatchResultsProps = {
@@ -20,10 +21,12 @@ function formatScore(value: number): string {
 
 function SkillChips({
   skills,
+  label,
   emptyLabel,
   variant,
 }: {
   skills: string[];
+  label: string;
   emptyLabel: string;
   variant: "matched" | "missing" | "weak";
 }) {
@@ -32,7 +35,7 @@ function SkillChips({
   }
 
   return (
-    <ul className="flex list-none flex-wrap gap-2 p-0" aria-label={emptyLabel}>
+    <ul className="flex list-none flex-wrap gap-2 p-0" aria-label={label}>
       {skills.map((skill) => (
         <li key={skill}>
           <Badge
@@ -63,6 +66,8 @@ export function MatchResults({ result }: MatchResultsProps) {
 
   const showHybridBreakdown =
     result.tfidf_score != null || result.skill_overlap_score != null;
+
+  const semanticOnly = result.semantic_score != null && !showHybridBreakdown;
 
   return (
     <Card className="border-border/80 shadow-none">
@@ -105,9 +110,16 @@ export function MatchResults({ result }: MatchResultsProps) {
           <h3 id="matched-skills-heading" className="text-sm font-semibold">
             Matched skills
           </h3>
+          {semanticOnly ? (
+            <p className="text-xs text-muted-foreground">
+              The score compares the meaning of the whole texts. These lists check
+              skills by name and don&apos;t change it.
+            </p>
+          ) : null}
           <SkillChips
             skills={result.matched_skills}
-            emptyLabel="No overlapping catalog skills were found."
+            label="Matched skills"
+            emptyLabel={matchedSkillsEmptyText(result)}
             variant="matched"
           />
         </section>
@@ -121,7 +133,8 @@ export function MatchResults({ result }: MatchResultsProps) {
           </p>
           <SkillChips
             skills={result.missing_skills}
-            emptyLabel="No missing catalog skills were identified."
+            label="Missing skills"
+            emptyLabel={missingSkillsEmptyText(result)}
             variant="missing"
           />
         </section>
@@ -136,6 +149,7 @@ export function MatchResults({ result }: MatchResultsProps) {
             </p>
             <SkillChips
               skills={result.weak_or_negated_skills}
+              label="Weak or negated skills"
               emptyLabel=""
               variant="weak"
             />
