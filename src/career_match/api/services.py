@@ -8,10 +8,13 @@ lifetime of ``MatcherService``. Lazy init is guarded for concurrent requests.
 from __future__ import annotations
 
 import threading
+from dataclasses import replace
 
 from career_match.api.schemas import MatchResponse
 from career_match.api.settings import SCORE_DISCLAIMER, SUPPORTED_MATCHERS
 from career_match.core.types import MatchResult
+from career_match.extraction.evidence import build_evidence_profile, evidence_weighted_overlap
+from career_match.extraction.skills import extract_skill_names
 from career_match.matching.baseline import BaselineMatcher
 from career_match.matching.config import MATCHER_NAME as LEXICAL_NAME
 from career_match.matching.config import MATCHER_VERSION as LEXICAL_VERSION
@@ -93,7 +96,11 @@ class MatcherService:
                 include_semantic=False,
             )
         if key == "semantic":
-            result = self.semantic.match(resume_text, job_description)
+            result = _with_skill_evidence(
+                self.semantic.match(resume_text, job_description),
+                resume_text,
+                job_description,
+            )
             return _to_response(
                 result,
                 matcher_name=SEMANTIC_MATCHER_NAME,
@@ -109,6 +116,25 @@ class MatcherService:
             include_semantic=True,
             include_lexical_channels=True,
         )
+
+
+def _with_skill_evidence(result: MatchResult, resume_text: str, job_text: str) -> MatchResult:
+    """Add the skill lists a semantic result lacks. The score is not touched.
+
+    The semantic matcher compares whole texts, so it returns empty skill lists.
+    Sent on as they are, those read as "no skills in common". The lists here come
+    from the hybrid matcher's evidence rules, so a negated skill is not a match.
+    """
+    profile = build_evidence_profile(resume_text)
+    _, matched, missing, _ = evidence_weighted_overlap(profile, extract_skill_names(job_text))
+    return replace(
+        result,
+        matched_skills=matched,
+        missing_skills=missing,
+        weak_or_negated_skills=tuple(
+            dict.fromkeys(profile.negated_skills + profile.weak_evidence_skills)
+        ),
+    )
 
 
 def _to_response(

@@ -16,6 +16,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { ApiError, parseResumeFile } from "@/lib/api";
+import { matchedSkillsEmptyText, missingSkillsEmptyText } from "@/lib/skill-lists";
 import {
   buildDiscoverPayload,
   isDiscoverCtaEnabled,
@@ -681,7 +682,7 @@ export function JobDiscovery() {
                           </ul>
                         ) : (
                           <p className="mt-2 text-sm text-muted-foreground">
-                            No strong skill overlap detected.
+                            {matchedSkillsEmptyText(result)}
                           </p>
                         )}
                       </div>
@@ -702,7 +703,7 @@ export function JobDiscovery() {
                           </ul>
                         ) : (
                           <p className="mt-2 text-sm text-muted-foreground">
-                            No major missing skills flagged.
+                            {missingSkillsEmptyText(result)}
                           </p>
                         )}
                       </div>
